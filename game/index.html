@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sagebrush — a forest survival hunt</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #0a0f0a; height: 100%; overflow: hidden; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage { position: relative; width: 1280px; height: 720px; flex: none; }
+  canvas#gl { display: block; width: 1280px; height: 720px; }
+  #hud { position: absolute; inset: 0; pointer-events: none; color: #f3e2b8; }
+  /* Photographic vignette: subtle, deterministic (pure CSS). */
+  #vignette {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,0.22) 100%);
+  }
+  #dayPill {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(20, 24, 16, 0.78); border: 1px solid rgba(232, 182, 76, 0.6);
+    border-radius: 20px; padding: 6px 16px; font-size: 15px; letter-spacing: 1px;
+    color: #ffd76a; text-shadow: 0 1px 3px #000; white-space: nowrap;
+  }
+  #message {
+    position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+    font-size: 16px; color: #ffd76a; text-shadow: 0 2px 4px #000; white-space: nowrap;
+    transition: opacity 0.3s;
+  }
+  #vitals {
+    position: absolute; bottom: 14px; left: 14px; width: 210px;
+    background: rgba(20, 24, 16, 0.78); border: 1px solid rgba(232, 182, 76, 0.4);
+    border-radius: 6px; padding: 8px 10px;
+  }
+  .vital-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .vital-row span { font-size: 12px; width: 52px; color: #b9a06a; letter-spacing: 1px; }
+  .bar { flex: 1; height: 9px; background: #3a2a18; border-radius: 5px; overflow: hidden; }
+  .bar div { height: 100%; }
+  #hpFill { background: #c0392b; }
+  #hungerFill { background: #e67e22; }
+  #belt {
+    position: absolute; bottom: 14px; right: 14px;
+    background: rgba(20, 24, 16, 0.78); border: 1px solid rgba(232, 182, 76, 0.4);
+    border-radius: 6px; padding: 8px 12px; font-size: 14px; letter-spacing: 1px;
+    display: flex; gap: 14px;
+  }
+  #belt span { white-space: nowrap; }
+  #hint {
+    position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%);
+    font-size: 15px; color: #f3e2b8; text-shadow: 0 2px 4px #000;
+    transition: opacity 0.3s; white-space: nowrap;
+  }
+  #craftPanel {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 520px; display: none; pointer-events: auto;
+    background: rgba(20, 14, 8, 0.92); border: 1px solid #e8b64c; border-radius: 6px;
+    padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+  }
+  #craftPanel h3 { color: #e8b64c; font-size: 13px; letter-spacing: 2px; margin-bottom: 8px; }
+  .craft-row { font-size: 14px; line-height: 1.9; }
+  .craft-row b { color: #ffd76a; display: inline-block; width: 18px; }
+  .craft-row i { color: #b9a06a; font-style: normal; margin-left: 6px; }
+  .craft-row span { display: block; font-size: 12px; color: #b9a06a; margin-left: 18px; line-height: 1.4; }
+  .craft-row.cant { opacity: 0.45; }
+  #floaters { position: absolute; inset: 0; overflow: hidden; }
+  .floater {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 20px; font-weight: bold; text-shadow: 0 2px 4px #000;
+    pointer-events: none; white-space: nowrap;
+  }
+  #killX {
+    position: absolute; transform: translate(-50%, -50%);
+    display: none; font-size: 44px; font-weight: bold; color: #e5484d;
+    text-shadow: 0 0 10px rgba(229, 72, 77, 0.7), 0 2px 4px #000;
+    pointer-events: none;
+  }
+  .overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(8, 12, 8, 0.45); text-align: center; pointer-events: auto;
+  }
+  .overlay h1 {
+    font-size: 72px; letter-spacing: 12px; color: #f3e2b8;
+    text-shadow: 0 0 24px rgba(255, 220, 150, 0.4), 0 4px 8px #000;
+  }
+  .overlay h2 { font-size: 40px; letter-spacing: 6px; color: #ffd76a; text-shadow: 0 3px 8px #000; }
+  .overlay .sub {
+    font-size: 20px; letter-spacing: 5px; color: #ffd76a;
+    border-bottom: 2px solid #e8b64c; padding-bottom: 8px; margin-top: 6px;
+    text-shadow: 0 2px 4px #000;
+  }
+  .overlay p { font-size: 17px; line-height: 1.7; color: #f3e2b8; max-width: 640px; text-shadow: 0 2px 4px #000; margin-top: 16px; }
+  .overlay .keys { font-size: 14px; color: #b9a06a; margin-top: 14px; line-height: 1.9; }
+  .overlay .keys b { color: #e8b64c; }
+  .overlay .cta { margin-top: 18px; font-size: 19px; color: #ffd76a; letter-spacing: 2px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  /* Screenshot mode: freeze the pulsing CTA so a staged frame is identical
+     on every run (the pulse is wall-clock, the rest of the scene is not). */
+  .shot .cta { animation: none; opacity: 1; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" width="1280" height="720"></canvas>
+  <div id="hud">
+    <div id="vignette"></div>
+    <div id="dayPill">☀ SAGEBRUSH · Day 1</div>
+    <div id="message"></div>
+    <div id="vitals">
+      <div class="vital-row"><span>HEALTH</span><div class="bar"><div id="hpFill" style="width:100%"></div></div></div>
+      <div class="vital-row"><span>HUNGER</span><div class="bar"><div id="hungerFill" style="width:85%"></div></div></div>
+    </div>
+    <div id="belt"></div>
+    <div id="hint"></div>
+    <div id="craftPanel"></div>
+    <div id="floaters"></div>
+    <div id="killX">✕</div>
+    <div id="titleOverlay" class="overlay">
+      <h1>SAGEBRUSH</h1>
+      <div class="sub">A FOREST SURVIVAL HUNT</div>
+      <p>Stalk the elk through tall timber. Draw slow. One arrow, one life.
+      Gather, craft, keep the fire — and mind the coyotes after dark.</p>
+      <div class="keys">
+        <b>WASD</b> move &nbsp;·&nbsp; <b>Mouse</b> aim &nbsp;·&nbsp; <b>Hold LMB</b> draw, release to loose &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>C</b> crouch<br>
+        <b>E</b> gather &nbsp;·&nbsp; <b>Q</b> craft (1–5) &nbsp;·&nbsp; <b>X</b> eat &nbsp;·&nbsp; Survive until the dawn of Day 4
+      </div>
+      <div class="cta">PRESS ENTER OR CLICK TO BEGIN</div>
+    </div>
+    <div id="winOverlay" class="overlay">
+      <h2>DAWN OF DAY 4</h2>
+      <p>You survived the forest. The elk are wary, the fire is banked, and the
+      trail home is clear. The hunt is done — for now.</p>
+      <div class="cta">PRESS R TO HUNT AGAIN</div>
+    </div>
+    <div id="overOverlay" class="overlay">
+      <h2>THE FOREST KEEPS YOU</h2>
+      <p>Hunger, or teeth in the dark. The timber does not forgive a careless hunter.</p>
+      <div class="cta">PRESS R TO TRY AGAIN</div>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
